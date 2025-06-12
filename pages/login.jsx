@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
 import AnimatedWaves from '../components/AnimatedWaves';
-import SystemPageLoader from '../components/SystemPageLoader';
+import DashboardLoader from '../components/DashboardLoader';
+
+import { Visibility, VisibilityOff } from '@mui/icons-material';
 
 export default function Login() {
     const [credentials, setCredentials] = useState({ username: '', password: '' });
@@ -12,15 +14,19 @@ export default function Login() {
     const [showPage, setShowPage] = useState(false);
     const [isLoading, setIsLoading] = useState(true);
     const [isLoadingPage, setIsLoadingPage] = useState(true);
+    const [showPassword, setShowPassword] = useState(false);
 
-useEffect(() => {
-    const timer = setTimeout(() => {
-        setShowPage(true);
-    }, 1500);
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            setShowPage(true);
+        }, 1500);
 
-    return () => clearTimeout(timer);
-}, []);
+        return () => clearTimeout(timer);
+    }, []);
 
+    const togglePasswordVisibility = () => {
+    setShowPassword((prev) => !prev);
+    };
 
     const handleChange = (e) => {
         setCredentials(prevState => ({
@@ -30,58 +36,62 @@ useEffect(() => {
     };
 
     const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError('');
+        e.preventDefault();
+        setError('');
 
-    if (!credentials.username || !credentials.password) {
-        setError('Please enter both username and password');
-        return;
-    }
-
-    try {
-        const res = await fetch('/api/login', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(credentials),
-        });
-
-        let data;
-        try {
-            data = await res.json();
-        } catch (jsonError) {
-            console.error("Invalid JSON in response", jsonError);
-            setError('Unexpected server response. Please try again later.');
+        if (!credentials.username || !credentials.password) {
+            setError('Please enter both username and password');
             return;
         }
 
-        if (!res.ok || !data.success) {
-            console.warn("Login failed:", data?.message);
-            setError(data?.message || 'Invalid credentials');
-            return; 
-        }
+        try {
+            const res = await fetch('/api/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(credentials),
+            });
 
-        if (data.token) {
-            localStorage.setItem('token', data.token);
-            const decodedToken = JSON.parse(atob(data.token.split('.')[1]));
-            const expirationTime = new Date().getTime() + (decodedToken.exp * 1000);
-            localStorage.setItem('tokenExpiration', expirationTime);
-
-            console.log("Login response:", data);
-
-            // Updated redirection logic (supervisor removed)
-            if (data.status === 'admin') {
-                window.location.href = '/dashboard';
-            } else {
-                window.location.href = '/user-dashboard';
+            let data;
+            try {
+                data = await res.json();
+            } catch (jsonError) {
+                console.error("Invalid JSON in response", jsonError);
+                setError('Unexpected server response. Please try again later.');
+                return;
             }
-        } else {
-            setError('Invalid token received. Please try again.');
+
+            if (!res.ok || !data.success) {
+                console.warn("Login failed:", data?.message);
+                setError(data?.message || 'Invalid credentials');
+                return;
+            }
+
+            if (data.token) {
+                localStorage.setItem('token', data.token);
+                const decodedToken = JSON.parse(atob(data.token.split('.')[1]));
+                const expirationTime = new Date().getTime() + (decodedToken.exp * 1000);
+                localStorage.setItem('tokenExpiration', expirationTime);
+
+                // Store status in localStorage
+                localStorage.setItem('status', data.status);
+
+                console.log("Login response:", data);
+
+                if (data.status === 'user' && data.mustChangePassword) {
+                    router.push('/change-password');
+                } else if (data.status === 'admin') {
+                    router.push('/dashboard');
+                } else {
+                    router.push('/user-dashboard');
+                }
+            } else {
+                setError('Invalid token received. Please try again.');
+            }
+        } catch (error) {
+            console.error("Login error:", error);
+            setError('An error occurred while logging in. Please try again later.');
         }
-    } catch (error) {
-        console.error("Login error:", error);
-        setError('An error occurred while logging in. Please try again later.');
-    }
-};
+    };
 
     useEffect(() => {
         const checkTokenExpiration = () => {
@@ -106,7 +116,7 @@ useEffect(() => {
 
     
     if (!showPage || loading) {
-        return <SystemPageLoader />;
+        return <DashboardLoader />;
     }
 
     return (
@@ -116,7 +126,7 @@ useEffect(() => {
         <div className="flex-center">
            <AnimatedWaves />
             <div className="login-container">
-                <h2>BirdSure Leave Management System</h2>
+                <h2>BirdSure Leave Management </h2>
                 <p>Login to your account</p>
                 <form onSubmit={handleSubmit}>
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 gap-6 mb-6">
@@ -129,15 +139,18 @@ useEffect(() => {
                             required 
                         />
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 gap-6 mb-6">
-                        <input 
-                            type="password" 
-                            name="password" 
-                            placeholder="Password" 
-                            onChange={handleChange} 
-                            className="input-field"
-                            required 
-                        />
+                    <div className="input-password-wrapper">
+                    <input
+                        type={showPassword ? 'text' : 'password'}
+                        name="password"
+                        placeholder="Password"
+                        onChange={handleChange}
+                        className="input-field"
+                        required
+                    />
+                    <span className="visibility-toggle" onClick={togglePasswordVisibility}>
+                        {showPassword ? <VisibilityOff /> : <Visibility />}
+                    </span>
                     </div>
 
                     {error && <p className="error-text">{error}</p>}

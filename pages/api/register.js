@@ -1,17 +1,28 @@
 import db from '../../lib/db';
 import bcrypt from 'bcryptjs';
+import nodemailer from 'nodemailer';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
 
-  // Destructure join_date from req.body and parse it to Date object
-  const { fullname, username, password, status, eimail,  department, join_date: rawJoinDate } = req.body;
+  const {
+    fullname,
+    username,
+    password,
+    status,
+    eimail,
+    department,
+    join_date: rawJoinDate,
+  } = req.body;
+
   const join_date = rawJoinDate ? new Date(rawJoinDate) : new Date();
 
   if (!username || !password || !fullname || !eimail) {
-    return res.status(400).json({ error: 'Username, password, fullname, and eimail are required' });
+    return res.status(400).json({
+      error: 'Username, password, fullname, and eimail are required',
+    });
   }
 
   const validStatuses = ['admin', 'user'];
@@ -36,43 +47,86 @@ export default async function handler(req, res) {
     'project management',
     'data analysis',
   ];
-
-  const userDepartment = validDepartments.includes(department) ? department : 'none';
+  const userDepartment = validDepartments.includes(department)
+    ? department
+    : 'none';
 
   try {
-    // Check if username or email already exists
-    const [existingUser] = await db.execute('SELECT * FROM users WHERE username = ?', [username]);
+    const [existingUser] = await db.execute(
+      'SELECT * FROM users WHERE username = ?',
+      [username]
+    );
     if (existingUser.length > 0) {
       return res.status(400).json({ error: 'Username already taken' });
     }
 
-    const [existingEmail] = await db.execute('SELECT * FROM users WHERE eimail = ?', [eimail]);
+    const [existingEmail] = await db.execute(
+      'SELECT * FROM users WHERE eimail = ?',
+      [eimail]
+    );
     if (existingEmail.length > 0) {
       return res.status(400).json({ error: 'Email already registered' });
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
-
-    // Format date as 'YYYY-MM-DD' string (for MySQL DATE column)
     const formattedDate = join_date.toISOString().split('T')[0];
 
-    const query = `
-      INSERT INTO users (fullname, username, password, status, eimail, join_date, department)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `;
+    await db.execute(
+      `INSERT INTO users (fullname, username, password, status, eimail, join_date, department)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [fullname, username, hashedPassword, userStatus, eimail, formattedDate, userDepartment]
+    );
 
-    // Use formattedDate here instead of join_date object
-    const queryParams = [fullname, username, hashedPassword, userStatus, eimail, formattedDate, userDepartment];
+    // SMTP setup with hardcoded credentials
+    const transporter = nodemailer.createTransport({
+      host: 'mail5016.site4now.net',
+      port: 587, // use 587 for TLS or 465 for SSL
+      secure: false, // true for 465, false for 587
+      auth: {
+        user: 'hr@birdviewinsurance.com',
+        pass: 'B!rdv!ew@2024',
+      },
+      tls: {
+        rejectUnauthorized: false,
+      },
+    });
 
-    await db.execute(query, queryParams);
+    // Optional: Check SMTP connection
+    transporter.verify((err, success) => {
+      if (err) {
+        console.error('SMTP verification failed:', err);
+      } else {
+        console.log('SMTP server is ready:', success);
+      }
+    });
+
+    const mailOptions = {
+      from: '"HR Team" <hr@birdviewinsurance.com>',
+      to: eimail,
+      subject: 'Welcome to the Company Leave Management Portal',
+      html: `
+        <p>Dear ${fullname},</p>
+        <p>Welcome to the team!</p>
+        <p>Your account has been created. Here are your login details:</p>
+        <ul>
+          <li><strong>Username:</strong> ${username}</li>
+          <li><strong>Password:</strong> ${password}</li>
+        </ul>
+        <p>Please log in and change your password immediately.</p>
+        <p><a href="http://192.168.1.135:3002/login">Leave Management Portal Login </a></p>
+        <p>Best regards,<br/>HR Team</p>
+      `,
+    };
+
+    await transporter.sendMail(mailOptions);
 
     return res.status(201).json({
       success: true,
-      message: 'User registered successfully',
+      message: 'User registered successfully and email sent.',
       status: userStatus,
     });
   } catch (error) {
-    console.error('Database error:', error);
-    return res.status(500).json({ error: 'Database error' });
+    console.error('Error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
   }
 }

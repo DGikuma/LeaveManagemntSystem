@@ -100,17 +100,31 @@ export default async function handler(req, res) {
     }
 
     // Generate JWT token with 15-minute expiration
-    const token = jwt.sign(
-      { userId: rows[0].id, status: status, department: rows[0].department, employee_id: rows[0].username },
-      secretKey,
-      { expiresIn: '15m' }
-    );
+   const mustChangePassword = rows[0].must_change_password === 1;
+
+// Include mustChangePassword in JWT if needed (optional)
+  const token = jwt.sign(
+    {
+      userId: rows[0].id,
+      status: status,
+      department: rows[0].department,
+      employee_id: rows[0].username,
+    },
+    secretKey,
+    { expiresIn: '15m' }
+  );
 
     const decodedToken = jwt.decode(token);
     const expirationTime = decodedToken.exp * 1000;
 
     // Send token, status, and expiration time in response
-    return res.status(200).json({ success: true, token, status, expirationTime });
+    return res.status(200).json({
+    success: true,
+    token,
+    status,
+    expirationTime,
+    mustChangePassword,
+  });
 
   } catch (error) {
     console.error('❌ Database error:', error);

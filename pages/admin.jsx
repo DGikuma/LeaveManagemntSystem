@@ -325,31 +325,38 @@ export default function AdminPanel({ children }) {
     }
   };
 
-  const loadUserData = async () => {
-    setIsLoading(true);
-    try {
-      // Fetch both endpoints in parallel
-      const [resUsers, resSupervisors] = await Promise.all([
-        fetch("/api/users-without-supervisors"),
-        fetch("/api/getAllUsers"),
-      ]);
+ const loadUserData = async () => {
+  setIsLoading(true);
+  try {
+    // Fetch both users without supervisors and all users (for supervisor selection)
+    const [resUsers, resSupervisors] = await Promise.all([
+      fetch("/api/users-without-supervisors"),
+      fetch("/api/getAllUsers"),
+    ]);
 
-      if (!resUsers.ok || !resSupervisors.ok) {
-        throw new Error("Failed to fetch one or more datasets");
-      }
-
-      const usersData = await resUsers.json();
-      const supervisorsData = await resSupervisors.json();
-
-      setUsers(usersData.users);
-      setSupervisors(usersData.supervisors);
-      setFilteredSupervisors(supervisorsData); // Optional: use if you filter dropdowns
-    } catch (err) {
-      console.error("Error loading user data:", err);
-    } finally {
-      setIsLoading(false);
+    if (!resUsers.ok || !resSupervisors.ok) {
+      throw new Error("Failed to fetch one or more datasets");
     }
-  };
+
+    const usersData = await resUsers.json();         // Expected to have { users: [...] }
+    const supervisorsData = await resSupervisors.json(); // Expected to be a plain list of users
+
+    // ✅ Correctly set users and supervisors
+    setUsers(usersData.users);            // Assign users
+    setSupervisors(supervisorsData);      // Assign all users (for supervisor dropdown)
+    setFilteredSupervisors(supervisorsData); // Optional: populate searchable dropdowns
+
+  } catch (err) {
+    console.error("Error loading user data:", err);
+    setSnackbar({
+      open: true,
+      message: err.message || "Error loading user data",
+      severity: "error",
+    });
+  } finally {
+    setIsLoading(false);
+  }
+};
 
   // Call it on mount
   useEffect(() => {
