@@ -1,11 +1,14 @@
-import mysql from 'mysql2/promise';
+import pg from 'pg';
 import nodemailer from 'nodemailer';
 
-const pool = mysql.createPool({
-  host: 'localhost',
-  user: 'root',
-  password: '',
-  database: 'leave_management',
+const { Pool } = pg;
+
+const pool = new Pool({
+  host: process.env.DB_HOST || 'localhost',
+  user: process.env.DB_USER || 'postgres',
+  password: process.env.DB_PASSWORD || '',
+  database: process.env.DB_NAME || 'leave_management',
+  port: process.env.DB_PORT ? Number(process.env.DB_PORT) : 5432,
 });
 
 export default async function handler(req, res) {
@@ -21,23 +24,23 @@ export default async function handler(req, res) {
 
   try {
     // Step 1: Get supervisor email for this department
-    const [supRows] = await pool.query(
-      "SELECT email FROM users WHERE department = ? AND status = 'supervisor' LIMIT 1",
+    const supRows = await pool.query(
+      "SELECT email FROM users WHERE department = $1 AND status = 'supervisor' LIMIT 1",
       [department]
     );
 
-    if (supRows.length === 0) {
+    if (supRows.rows.length === 0) {
       return res.status(404).json({ success: false, message: 'Supervisor not found for this department' });
     }
 
-    const supervisorEmail = supRows[0].email;
+    const supervisorEmail = supRows.rows[0].email;
 
     // Step 2: Generate a 6-digit OTP
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
 
     // Step 3: Store OTP in DB
     await pool.query(
-      'INSERT INTO otps (employee_id, otp, is_used, is_universal, created_at) VALUES (?, ?, 0, 0, NOW())',
+      'INSERT INTO otps (employee_id, otp, is_used, is_universal, created_at) VALUES ($1, $2, false, false, NOW())',
       [employee_id, otp]
     );
 

@@ -1,16 +1,18 @@
 const express = require('express');
-const mysql = require('mysql2');
+const pg = require('pg');
 const jwt = require('jsonwebtoken');  // Assuming you're using JWT for authentication
 const app = express();
 const port = 3000;
 
-const db = mysql.createConnection({
-  host: 'localhost',
-  user: 'root',  
-  password: '',  
-  database: 'leave_management'  
-});
+const { Pool } = pg;
 
+const pool = new Pool({
+  host: process.env.DB_HOST || 'localhost',
+  user: process.env.DB_USER || 'postgres',
+  password: process.env.DB_PASSWORD || '',
+  database: process.env.DB_NAME || 'leave_management',
+  port: process.env.DB_PORT ? Number(process.env.DB_PORT) : 5432,
+});
 
 app.use(express.json());
 
@@ -25,23 +27,23 @@ const authenticateToken = (req, res, next) => {
     });
 };
 
-app.get('/api/leave-requests', authenticateToken, (req, res) => {
+app.get('/api/leave-requests', authenticateToken, async (req, res) => {
   const { employee_id } = req.user; 
   
   const query = `
     SELECT lr.leave_type, lr.start_date, lr.end_date, lr.status, lr.reason
     FROM users u
-    INNER JOIN leave_requests lr ON u.employee_id = lr.employee_id
-    WHERE u.employee_id = ? AND u.status = 'active';
+    INNER JOIN leave_requests lr ON u.username = lr.employee_id
+    WHERE u.username = $1 AND u.status = 'user';
   `;
 
-  db.execute(query, [employee_id], (err, results) => {
-    if (err) {
-      console.error('Error executing query:', err);
-      return res.status(500).json({ error: 'Database query failed' });
-    }
-    return res.json(results);
-  });
+  try {
+    const results = await pool.query(query, [employee_id]);
+    return res.json(results.rows);
+  } catch (err) {
+    console.error('Error executing query:', err);
+    return res.status(500).json({ error: 'Database query failed' });
+  }
 });
 
 // Start the server

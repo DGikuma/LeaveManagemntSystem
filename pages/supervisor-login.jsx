@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
 import AnimatedWaves from '../components/AnimatedWaves';
 import MuiOtpInput from '../components/MuiOtpInput';
-import SystemPageLoader from '../components/SystemPageLoader';
+import DashboardLoader from '../components/DashboardLoader';
 
 export default function OtpLogin() {
     const [otp, setOtp] = useState('');
@@ -86,7 +86,7 @@ export default function OtpLogin() {
     }, [router]);
 
     if (!showPage || loading) {
-        return <SystemPageLoader />;
+        return <DashboardLoader />;
     }
 
     return (

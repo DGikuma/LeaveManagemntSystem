@@ -1,4 +1,4 @@
-import mysql from 'mysql2/promise';
+import db from '../../lib/db';
 
 export default async function handler(req, res) {
     if (req.method === 'GET') {
@@ -8,21 +8,14 @@ export default async function handler(req, res) {
                 return res.status(400).json({ error: 'Username is required' });
             }
 
-            const connection = await mysql.createConnection({
-                host: 'localhost',
-                user: 'root',
-                password: '',
-                database: 'leave_management'
-            });
-
             // Query to get the number of pending, approved, and rejected leaves based on username
-            const [leaveStats] = await connection.execute(
+            const leaveStats = await db.query(
                 `SELECT
                     SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending,
                     SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END) AS approved,
                     SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END) AS rejected
                 FROM leave_requests
-                WHERE employee_id = (SELECT employee_id FROM users WHERE username = ? LIMIT 1)`,
+                WHERE employee_id = (SELECT username FROM users WHERE username = $1 LIMIT 1)`,
                 [username] // Use username instead of employee_id
             );
 
@@ -31,7 +24,6 @@ export default async function handler(req, res) {
             }
 
             res.status(200).json(leaveStats[0]);
-            await connection.end();
         } catch (error) {
             console.error('Error fetching leave requests:', error);
             res.status(500).json({ error: 'Failed to fetch leave requests' });

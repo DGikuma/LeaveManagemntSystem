@@ -14,7 +14,7 @@ export default async function handler(req, res) {
 
   try {
     // Fetch user details from database
-    const [rows] = await db.execute('SELECT * FROM users WHERE username = ?', [username]);
+    const [rows] = await db.execute('SELECT * FROM users WHERE username = $1', [username]);
 
     if (rows.length === 0 || !rows[0]?.password) {
       console.log("❌ User not found in database");
@@ -38,7 +38,7 @@ export default async function handler(req, res) {
 
     // Fetch the join date for leave count calculation
     const [joinDateRow] = await db.execute(
-      'SELECT join_date FROM users WHERE username = ? LIMIT 1',
+      'SELECT join_date FROM users WHERE username = $1 LIMIT 1',
       [username]
     );
 
@@ -63,13 +63,13 @@ export default async function handler(req, res) {
 
     // Fetch this year's record
     const [currentYearRow] = await db.execute(
-      'SELECT * FROM year_leave_count WHERE username = ? AND year = ? LIMIT 1',
+      'SELECT * FROM year_leave_count WHERE username = $1 AND year = $2 LIMIT 1',
       [username, currentYear]
     );
 
     // Check if previous year exists (for carryover)
     const [previousYearRow] = await db.execute(
-      'SELECT * FROM year_leave_count WHERE username = ? AND year = ? LIMIT 1',
+      'SELECT * FROM year_leave_count WHERE username = $1 AND year = $2 LIMIT 1',
       [username, currentYear - 1]
     );
 
@@ -82,7 +82,7 @@ export default async function handler(req, res) {
     if (currentYearRow.length === 0) {
       // Insert new record for the year (on first login in the new year)
       await db.execute(
-        'INSERT INTO year_leave_count (date, username, leave_count, last_updated, year) VALUES (?, ?, ?, ?, ?)',
+        'INSERT INTO year_leave_count (date, username, leave_count, last_updated, year) VALUES ($1, $2, $3, $4, $5)',
         [joinDate.toISOString().split('T')[0], username, totalLeave + carryover, todayString, currentYear]
       );
     } else {
@@ -93,14 +93,14 @@ export default async function handler(req, res) {
 
       if (monthDiffSinceLastUpdate > 0 && currentLeave < totalLeave + carryover) {
         await db.execute(
-          'UPDATE year_leave_count SET leave_count = ?, last_updated = ? WHERE username = ? AND year = ?',
+          'UPDATE year_leave_count SET leave_count = $1, last_updated = $2 WHERE username = $3 AND year = $4',
           [totalLeave + carryover, todayString, username, currentYear]
         );
       }
     }
 
     // Generate JWT token with 15-minute expiration
-   const mustChangePassword = rows[0].must_change_password === 1;
+   const mustChangePassword = rows[0].must_change_password === true;
 
 // Include mustChangePassword in JWT if needed (optional)
   const token = jwt.sign(

@@ -1,4 +1,4 @@
-import pool from '../../lib/db';
+import db from '../../lib/db';
 
 export default async function handler(req, res) {
   try {
@@ -8,10 +8,10 @@ export default async function handler(req, res) {
     }
     console.log('API /users-without-supervisors called with method:', req.method);
     console.log('Request body:', req.body);
-    const [users] = await pool.query("SELECT * FROM users");
+    const users = await db.query("SELECT * FROM users ORDER BY id");
 
     // Get all supervisors
-    const [supervisors] = await pool.query("SELECT fullname FROM users WHERE status = 'supervisor'");
+    const supervisors = await db.query("SELECT fullname FROM users WHERE status = 'supervisor'");
 
     res.status(200).json({ users, supervisors });
   } catch (err) {

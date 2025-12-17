@@ -9,19 +9,19 @@ export default async function handler(req, res) {
 
   try {
     if (Array.isArray(ids) && ids.length > 0) {
-      // Delete multiple users
-      const placeholders = ids.map(() => '?').join(',');
+      // Delete multiple users - PostgreSQL uses $1, $2, etc.
+      const placeholders = ids.map((_, index) => `$${index + 1}`).join(',');
       await db.execute(`DELETE FROM users WHERE id IN (${placeholders})`, ids);
       return res.status(200).json({ success: true, deletedCount: ids.length });
     } else if (id) {
       // Delete a single user
-      await db.execute('DELETE FROM users WHERE id = ?', [id]);
+      await db.execute('DELETE FROM users WHERE id = $1', [id]);
       return res.status(200).json({ success: true, deletedId: id });
     } else {
       return res.status(400).json({ error: 'Missing id or ids to delete' });
     }
   } catch (error) {
     console.error('Delete error:', error);
-    return res.status(500).json({ error: 'Database error' });
+    return res.status(500).json({ error: 'Database error', details: error.message });
   }
 }

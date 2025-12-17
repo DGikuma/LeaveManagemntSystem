@@ -12,7 +12,7 @@ export default async function handler(req, res) {
 
     // 1. Get user join date
     const [userRows] = await db.execute(
-      'SELECT join_date FROM users WHERE username = ? LIMIT 1',
+      'SELECT join_date FROM users WHERE username = $1 LIMIT 1',
       [username]
     );
 
@@ -33,14 +33,14 @@ export default async function handler(req, res) {
     console.log("Total entitled leave:", totalEntitledLeave);
 
     const [leaveCountRows] = await db.execute(
-      'SELECT leave_count FROM year_leave_count WHERE username = ? AND year = ?',
+      'SELECT leave_count FROM year_leave_count WHERE username = $1 AND year = $2',
       [username, currentYear]
     );
 
     if (leaveCountRows.length === 0) {
       console.log("No existing leave count found. Inserting...");
       await db.execute(
-        'INSERT INTO year_leave_count (username, leave_count, last_updated, year) VALUES (?, ?, ?, ?)',
+        'INSERT INTO year_leave_count (username, leave_count, last_updated, year) VALUES ($1, $2, $3, $4)',
         [username, totalEntitledLeave, today, currentYear]
       );
     } else {
@@ -49,21 +49,22 @@ export default async function handler(req, res) {
       if (existingLeave < totalEntitledLeave) {
         console.log("Updating leave count...");
         await db.execute(
-          'UPDATE year_leave_count SET leave_count = ?, last_updated = ? WHERE username = ? AND year = ?',
+          'UPDATE year_leave_count SET leave_count = $1, last_updated = $2 WHERE username = $3 AND year = $4',
           [totalEntitledLeave, today, username, currentYear]
         );
       }
     }
 
     // 3. Get total taken leave from approved requests
+    // PostgreSQL uses date subtraction instead of DATEDIFF
     const [leaveTakenRows] = await db.execute(
-      `SELECT SUM(DATEDIFF(end_date, start_date) + 1) as totalTaken 
+      `SELECT SUM((end_date - start_date) + 1) as "totalTaken" 
        FROM leave_requests 
-       WHERE employee_id = ? AND status = 'approved'`,
+       WHERE employee_id = $1 AND status = 'Approved'`,
       [username]
     );
 
-    const totalLeaveTaken = leaveTakenRows[0].totalTaken || 0;
+    const totalLeaveTaken = parseFloat(leaveTakenRows[0]?.totalTaken || 0);
     console.log("Total leave taken:", totalLeaveTaken);
 
     const availableLeave = parseFloat((totalEntitledLeave - totalLeaveTaken).toFixed(2));

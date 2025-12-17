@@ -14,11 +14,11 @@ export default async function handler(req, res) {
         const decodedToken = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret'); 
         console.log("✅ Decoded User ID:", decodedToken.userId);
 
-        const [results] = await db.execute('SELECT username, status FROM users WHERE id = ?', [decodedToken.userId]);
+        const [results] = await db.execute('SELECT username, status FROM users WHERE id = $1', [decodedToken.userId]);
 
         // ✅ Inject department here (new lines only)
         if (results.length > 0) {
-            const [deptResults] = await db.execute('SELECT department, fullname FROM users WHERE id = ?', [decodedToken.userId]);
+            const [deptResults] = await db.execute('SELECT department, fullname FROM users WHERE id = $1', [decodedToken.userId]);
             const department = deptResults[0]?.department || '';
             const fullname = deptResults[0]?.fullname || '';
             return res.status(200).json({ 

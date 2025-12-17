@@ -53,7 +53,7 @@ export default async function handler(req, res) {
 
   try {
     const [existingUser] = await db.execute(
-      'SELECT * FROM users WHERE username = ?',
+      'SELECT * FROM users WHERE username = $1',
       [username]
     );
     if (existingUser.length > 0) {
@@ -61,7 +61,7 @@ export default async function handler(req, res) {
     }
 
     const [existingEmail] = await db.execute(
-      'SELECT * FROM users WHERE eimail = ?',
+      'SELECT * FROM users WHERE eimail = $1',
       [eimail]
     );
     if (existingEmail.length > 0) {
@@ -73,7 +73,7 @@ export default async function handler(req, res) {
 
     await db.execute(
       `INSERT INTO users (fullname, username, password, status, eimail, join_date, department)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [fullname, username, hashedPassword, userStatus, eimail, formattedDate, userDepartment]
     );
 
@@ -103,7 +103,7 @@ export default async function handler(req, res) {
     const mailOptions = {
       from: '"HR Team" <hr@birdviewinsurance.com>',
       to: eimail,
-      subject: 'Welcome to the Company Leave Management Portal',
+      subject: 'Welcome to the Birdsure Leave Management Portal',
       html: `
         <p>Dear ${fullname},</p>
         <p>Welcome to the team!</p>
@@ -113,7 +113,7 @@ export default async function handler(req, res) {
           <li><strong>Password:</strong> ${password}</li>
         </ul>
         <p>Please log in and change your password immediately.</p>
-        <p><a href="http://192.168.1.135:3002/login">Leave Management Portal Login </a></p>
+        <p><a href="http://server:3002/login">Leave Management Portal Login </a></p>
         <p>Best regards,<br/>HR Team</p>
       `,
     };

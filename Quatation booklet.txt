@@ -1,0 +1,82 @@
+from docx import Document
+from docx.shared import Pt
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+
+# Create a new Word Document
+doc = Document()
+
+# Set default font
+style = doc.styles['Normal']
+font = style.font
+font.name = 'Calibri'
+font.size = Pt(11)
+
+# Cover Page
+title = doc.add_paragraph()
+title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+run = title.add_run("Birdview Insurance Quotation Form")
+run.bold = True
+run.font.size = Pt(24)
+doc.add_paragraph("\nPlease complete the following sections to receive your insurance quotation.").alignment = WD_ALIGN_PARAGRAPH.CENTER
+doc.add_page_break()
+
+# Step 1: Product Selection
+doc.add_heading("Step 1: Choose Your Product", level=1)
+doc.add_paragraph("Select the product you are interested in:")
+products = [
+    "Medical (In-patient, Out-patient, Dental, Optical)",
+    "Hospital Cash",
+    "Evacuation & Repatriation",
+    "Last Expense",
+    "Personal Accident"
+]
+for p in products:
+    doc.add_paragraph(f"[  ] {p}")
+
+# Step 2: Personal and Contact Details
+doc.add_page_break()
+doc.add_heading("Step 2: Provide Essential Details", level=1)
+doc.add_paragraph("Full Name: __________________________________________")
+doc.add_paragraph("Date of Birth (DD/MM/YYYY): __________________________")
+doc.add_paragraph("ID/Passport Number: _________________________________")
+doc.add_paragraph("Email Address: _______________________________________")
+doc.add_paragraph("Phone Number: _______________________________________")
+doc.add_paragraph("Physical Address: ____________________________________")
+
+# Coverage specifics
+doc.add_paragraph("Selected Insurance Product: __________________________")
+doc.add_paragraph("Preferred Plan (e.g., Bronze, Silver, Gold): __________")
+doc.add_paragraph("Sum Insured: _________________________________________")
+doc.add_paragraph("Include Dependents? (Yes/No): ________________________")
+
+# Dependants section
+doc.add_paragraph("\nIf Yes, please list up to 6 dependants below:")
+for i in range(1, 7):
+    doc.add_paragraph(f"Dependent {i} Name: ___________________  DOB: ___________  Relationship: __________")
+
+# Pre-existing Conditions section
+doc.add_paragraph("\nAny Pre-existing Conditions? (Yes/No): ________________")
+doc.add_paragraph("If Yes, please describe below:")
+for i in range(1, 4):
+    doc.add_paragraph(f"Condition {i}: ____________________________________________________________")
+
+# Payment Preferences
+doc.add_paragraph("\nPreferred Payment Frequency: [  ] Monthly  [  ] Annually")
+doc.add_paragraph("Preferred Payment Method: ____________________________")
+
+# Step 3: Confirmation
+doc.add_page_break()
+doc.add_heading("Step 3: Review & Submit", level=1)
+doc.add_paragraph("I confirm that the information provided is accurate to the best of my knowledge.")
+doc.add_paragraph("Signature: ___________________________")
+doc.add_paragraph("Date: ________________________________")
+
+# Footer
+section = doc.sections[-1]
+footer = section.footer
+footer_paragraph = footer.paragraphs[0]
+footer_paragraph.text = "© 2025 Birdview Insurance | All rights reserved"
+footer_paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+# Save the document
+doc.save("Birdview_Fillable_Quotation_Form.docx")

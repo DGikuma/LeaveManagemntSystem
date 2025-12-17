@@ -153,7 +153,7 @@ export default async function handler(req, res) {
 
     // Fetch user's join date
     const [userRows] = await db.execute(
-      'SELECT join_date FROM users WHERE username = ?',
+      'SELECT join_date FROM users WHERE username = $1',
       [employee_id]
     );
 
@@ -191,9 +191,9 @@ export default async function handler(req, res) {
     const currentYear = new Date().getFullYear();
     const lastYear = currentYear - 1;
 
-    // Get current year leave count
+    // Get current year leave count - PostgreSQL uses EXTRACT(YEAR FROM date) instead of YEAR(date)
     const [currentYearLeave] = await db.execute(
-      'SELECT leave_count FROM year_leave_count WHERE username = ? AND YEAR(date) = ?',
+      'SELECT leave_count FROM year_leave_count WHERE username = $1 AND EXTRACT(YEAR FROM date) = $2',
       [employee_id, currentYear]
     );
 
@@ -203,14 +203,14 @@ export default async function handler(req, res) {
     } else {
       earned = entitledLeave;
       await db.execute(
-        'INSERT INTO year_leave_count (username, date, leave_count) VALUES (?, ?, ?)',
-        [employee_id, `${currentYear}-01-01`, earned]
+        'INSERT INTO year_leave_count (username, date, leave_count, year, last_updated) VALUES ($1, $2, $3, $4, $2)',
+        [employee_id, `${currentYear}-01-01`, earned, currentYear]
       );
     }
 
     // Get previous year carry forward
     const [prevYearLeave] = await db.execute(
-      'SELECT leave_count FROM year_leave_count WHERE username = ? AND YEAR(date) = ?',
+      'SELECT leave_count FROM year_leave_count WHERE username = $1 AND EXTRACT(YEAR FROM date) = $2',
       [employee_id, lastYear]
     );
     const carriedForward = prevYearLeave[0]?.leave_count || 0;
@@ -259,7 +259,7 @@ export default async function handler(req, res) {
         await db.execute(
           `INSERT INTO leave_requests 
           (employee_id, fullname, department, leave_state, leave_type, start_date, end_date, status, preplan_note) 
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
           [
             employee_id,
             fullname,
@@ -279,18 +279,18 @@ export default async function handler(req, res) {
       // Deduct leave count now
       const newBalance = Math.max(0, earned - totalRequestedDays);
       await db.execute(
-        'UPDATE year_leave_count SET leave_count = ? WHERE username = ? AND YEAR(date) = ?',
+        'UPDATE year_leave_count SET leave_count = $1 WHERE username = $2 AND EXTRACT(YEAR FROM date) = $3',
         [newBalance, employee_id, currentYear]
       );
     } else {
       // For apply leave, insert one row with date range
       // Check for duplicate leave request
 const [rows] = await db.execute(
-  'SELECT COUNT(*) AS count FROM leave_requests WHERE employee_id = ? AND start_date = ? AND end_date = ?',
+  'SELECT COUNT(*) AS count FROM leave_requests WHERE employee_id = $1 AND start_date = $2 AND end_date = $3',
   [employee_id, start_date, end_date]
 );
 
-if (rows[0].count > 0) {
+if (parseInt(rows[0].count) > 0) {
   return res.status(409).json({
     error: 'You have already submitted a leave request for the selected date range.'
   });
@@ -300,7 +300,7 @@ if (rows[0].count > 0) {
     await db.execute(
     `INSERT INTO leave_requests 
     (employee_id, fullname, department, leave_state, leave_type, start_date, end_date, status) 
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
     [
         employee_id,
         fullname,
@@ -317,7 +317,7 @@ if (rows[0].count > 0) {
     // Deduct leave count now
     const newBalance = Math.max(0, earned - requestedDays);
     await db.execute(
-    'UPDATE year_leave_count SET leave_count = ? WHERE username = ? AND YEAR(date) = ?',
+    'UPDATE year_leave_count SET leave_count = $1 WHERE username = $2 AND EXTRACT(YEAR FROM date) = $3',
     [newBalance, employee_id, currentYear]
     );
 
@@ -325,20 +325,20 @@ if (rows[0].count > 0) {
     if (requestedDays > carriedForward) {
       const remainingDays = requestedDays - carriedForward;
       await db.execute(
-        'UPDATE year_leave_count SET leave_count = ? WHERE username = ? AND YEAR(date) = ?',
+        'UPDATE year_leave_count SET leave_count = $1 WHERE username = $2 AND EXTRACT(YEAR FROM date) = $3',
         [Math.max(0, carriedForward - remainingDays), employee_id, lastYear]
       );
     }
     // Update leave count for the current year
     await db.execute(
-      'UPDATE year_leave_count SET leave_count = ? WHERE username = ? AND YEAR(date) = ?',
+      'UPDATE year_leave_count SET leave_count = $1 WHERE username = $2 AND EXTRACT(YEAR FROM date) = $3',
       [Math.max(0, newBalance), employee_id, currentYear]
     );
     // Update leave count for the previous year
     if (requestedDays > carriedForward) {
       const remainingDays = requestedDays - carriedForward;
       await db.execute(
-        'UPDATE year_leave_count SET leave_count = ? WHERE username = ? AND YEAR(date) = ?',
+        'UPDATE year_leave_count SET leave_count = $1 WHERE username = $2 AND EXTRACT(YEAR FROM date) = $3',
         [Math.max(0, carriedForward - remainingDays), employee_id, lastYear]
       );
     }

@@ -28,7 +28,7 @@ export default async function handler(req, res) {
 
     // Fetch current user's email and supervisor
     const [userRows] = await conn.query(
-      'SELECT fullname, eimail, supervisor FROM users WHERE username = ? LIMIT 1',
+      'SELECT fullname, eimail, supervisor FROM users WHERE username = $1 LIMIT 1',
       [username]
     );
 
@@ -56,14 +56,14 @@ export default async function handler(req, res) {
 
     // Fetch supervisor's email by fullname
     const [supervisorRows] = await conn.query(
-      'SELECT eimail FROM users WHERE fullname = ? LIMIT 1',
+      'SELECT eimail FROM users WHERE fullname = $1 LIMIT 1',
       [supervisorName]
     );
     console.log('🔍 Fetched supervisor rows:', supervisorRows);
 
     // Fetch latest leave request dates for the current employee
     const [leaveRows] = await conn.query(
-      'SELECT leave_type, start_date, end_date FROM leave_requests WHERE fullname = ? ORDER BY start_date DESC LIMIT 1',
+      'SELECT leave_type, start_date, end_date FROM leave_requests WHERE fullname = $1 ORDER BY start_date DESC LIMIT 1',
       [employeeName]
     );
 

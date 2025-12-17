@@ -47,7 +47,7 @@ export default async function handler(req, res) {
         
         console.log("🔹 Authenticated user (employee_id):", decoded.employee_id);
         
-        const query = 'SELECT * FROM leave_requests WHERE id = ? AND employee_id = ? AND status IN ("pending", "rejected")';
+        const query = 'SELECT * FROM leave_requests WHERE id = $1 AND employee_id = $2 AND status IN (\'Pending\', \'Rejected\')';
         console.log("🔹 Executing query:", query, "with values:", [id, decoded.employee_id]);
         
         const [leaveRequest] = await db.execute(query, [id, decoded.employee_id]);
@@ -60,7 +60,7 @@ export default async function handler(req, res) {
         }
 
         console.log('🔹 Deleting leave request with ID:', id);
-        await db.execute('DELETE FROM leave_requests WHERE id = ?', [id]);
+        await db.execute('DELETE FROM leave_requests WHERE id = $1', [id]);
 
         console.log('✅ Leave request deleted successfully');
         return res.status(200).json({ message: 'Leave request withdrawn successfully' });

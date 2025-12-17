@@ -7,26 +7,28 @@ const AuthGuard = ({ children }) => {
   const router = useRouter();
 
   useEffect(() => {
-    const publicPaths = ['/login', '/supervisor-login'];
     const currentPath = router.pathname;
 
-    // Skip auth check for public paths
-    if (publicPaths.includes(currentPath)) {
+    // ✅ Clearly defined public routes
+    const publicPaths = ['/login', '/supervisor-login', '/supervisor-login/supervisor-action'];
+    const isPublic = publicPaths.includes(currentPath) || currentPath.startsWith('/supervisor-login/');
+
+    if (isPublic) {
       setIsChecking(false);
       return;
     }
 
+    // ✅ Validate authentication and stop rendering if unauthenticated
     if (!isAuthenticated()) {
-      router.push('/login', '/supervisor-login', { shallow: true });
-      setIsChecking(false);
-    } else {
-      setIsChecking(false);
+      router.push('/login');
+      return; // Prevent rendering before redirect
     }
+
+    setIsChecking(false);
   }, [router]);
 
-  if (isChecking) {
-    return null; // Or return a loader component
-  }
+  // ✅ Optional: Add a loading spinner here if desired
+  if (isChecking) return null;
 
   return children;
 };

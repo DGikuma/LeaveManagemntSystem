@@ -1,13 +1,16 @@
 const express = require('express');
 const router = express.Router();
 const jwt = require('jsonwebtoken');
-const mysql = require('mysql2/promise'); 
+const pg = require('pg');
 
-const pool = mysql.createPool({
-  host: 'localhost',
-  user: 'root',
-  password: '', 
-  database: 'leave_management', 
+const { Pool } = pg;
+
+const pool = new Pool({
+  host: process.env.DB_HOST || 'localhost',
+  user: process.env.DB_USER || 'postgres',
+  password: process.env.DB_PASSWORD || '',
+  database: process.env.DB_NAME || 'leave_management',
+  port: process.env.DB_PORT ? Number(process.env.DB_PORT) : 5432,
 });
 
 const authenticateToken = (req, res, next) => {
@@ -31,19 +34,19 @@ router.get('/leave-request', authenticateToken, async (req, res) => {
 
   try {
    
-    const [leaveRequests] = await pool.execute(
+    const leaveRequests = await pool.query(
       `SELECT lr.leave_type, lr.start_date, lr.end_date, lr.status, lr.reason
        FROM leave_requests lr
-       INNER JOIN users u ON u.employee_id = lr.employee_id
-       WHERE u.employee_id = ? AND u.status = 'active';`, 
+       INNER JOIN users u ON u.username = lr.employee_id
+       WHERE u.username = $1 AND u.status = 'user';`, 
       [userId]
     );
 
-    if (leaveRequests.length === 0) {
+    if (leaveRequests.rows.length === 0) {
       return res.status(404).json({ message: 'No leave requests found for this user.' }); 
     }
 
-    res.json(leaveRequests);
+    res.json(leaveRequests.rows);
   } catch (err) {
     console.error('Error fetching leave requests:', err);
     res.status(500).json({ message: 'Server error. Could not fetch leave requests.' }); 

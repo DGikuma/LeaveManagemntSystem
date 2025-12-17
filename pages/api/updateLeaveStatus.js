@@ -17,7 +17,7 @@ export default async function handler(req, res) {
                     status, 
                     COUNT(*) AS count 
                 FROM leave_requests 
-                WHERE LOWER(employee_id) = LOWER(?) 
+                WHERE LOWER(employee_id) = LOWER($1) 
                 GROUP BY status
                 `,
                 [employee_id]

@@ -4,6 +4,7 @@ import AnimatedWaves from '../components/AnimatedWaves';
 import DashboardLoader from '../components/DashboardLoader';
 
 import { Visibility, VisibilityOff } from '@mui/icons-material';
+import { CircularProgress } from '@mui/material';
 
 export default function Login() {
     const [credentials, setCredentials] = useState({ username: '', password: '' });
@@ -38,9 +39,11 @@ export default function Login() {
     const handleSubmit = async (e) => {
         e.preventDefault();
         setError('');
+        setLoading(true);
 
         if (!credentials.username || !credentials.password) {
             setError('Please enter both username and password');
+            setLoading(false);
             return;
         }
 
@@ -57,12 +60,14 @@ export default function Login() {
             } catch (jsonError) {
                 console.error("Invalid JSON in response", jsonError);
                 setError('Unexpected server response. Please try again later.');
+                setLoading(false);
                 return;
             }
 
             if (!res.ok || !data.success) {
                 console.warn("Login failed:", data?.message);
                 setError(data?.message || 'Invalid credentials');
+                setLoading(false);
                 return;
             }
 
@@ -86,10 +91,12 @@ export default function Login() {
                 }
             } else {
                 setError('Invalid token received. Please try again.');
+                setLoading(false);
             }
         } catch (error) {
             console.error("Login error:", error);
             setError('An error occurred while logging in. Please try again later.');
+            setLoading(false);
         }
     };
 
@@ -115,7 +122,7 @@ export default function Login() {
     }, [router]);
 
     
-    if (!showPage || loading) {
+    if (!showPage) {
         return <DashboardLoader />;
     }
 
@@ -154,7 +161,22 @@ export default function Login() {
                     </div>
 
                     {error && <p className="error-text">{error}</p>}
-                    <button type="submit" className="btn-primary">Login</button>
+                    <button 
+                        type="submit" 
+                        className="btn-primary" 
+                        disabled={loading}
+                        style={{ 
+                            display: 'flex', 
+                            alignItems: 'center', 
+                            justifyContent: 'center', 
+                            gap: '8px',
+                            opacity: loading ? 0.7 : 1,
+                            cursor: loading ? 'not-allowed' : 'pointer'
+                        }}
+                    >
+                        {loading && <CircularProgress size={20} sx={{ color: 'white' }} />}
+                        {loading ? 'Logging in...' : 'Login'}
+                    </button>
                 </form>
                 <p className="mt-4">
                     Forgot your password? <a href="mailto:ict@birdviewinsurance.com?subject=Password Reset Request" className="link">
