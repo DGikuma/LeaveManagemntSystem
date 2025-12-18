@@ -78,18 +78,18 @@ export default function ApplyLeave({ children }) {
     return () => clearTimeout(timer);
   }, []);
 
- useEffect(() => {
-  if (
-    formData.start_date &&
-    formData.end_date &&
-    formData.leave_type &&
-    (formData.leave_state !== "pre-plan" || (formData.leave_dates && formData.leave_dates.length > 0))
-  ) {
-    setOpenPreview(true);
-  } else {
-    setOpenPreview(false);
-  }
-}, [formData.start_date, formData.end_date, formData.leave_type, formData.leave_state, formData.leave_dates]);
+  useEffect(() => {
+    if (
+      formData.start_date &&
+      formData.end_date &&
+      formData.leave_type &&
+      (formData.leave_state !== "pre-plan" || (formData.leave_dates && formData.leave_dates.length > 0))
+    ) {
+      setOpenPreview(true);
+    } else {
+      setOpenPreview(false);
+    }
+  }, [formData.start_date, formData.end_date, formData.leave_type, formData.leave_state, formData.leave_dates]);
 
   const handlePreviewClose = () => {
     setOpenPreview(false);
@@ -208,7 +208,7 @@ export default function ApplyLeave({ children }) {
     fetchUser();
   }, []);
 
-    useEffect(() => {
+  useEffect(() => {
     if (
       formData.leave_state === "pre-plan" &&
       formData.leave_dates.length > 0
@@ -249,126 +249,126 @@ export default function ApplyLeave({ children }) {
     });
   };
 
-const validateForm = () => {
-  const requiredFields = [
-    "employee_id",
-    "fullname",
-    "department",
-    "leave_state",
-    "leave_type",
-  ];
+  const validateForm = () => {
+    const requiredFields = [
+      "employee_id",
+      "fullname",
+      "department",
+      "leave_state",
+      "leave_type",
+    ];
 
-  for (const field of requiredFields) {
-    if (!formData[field]) {
+    for (const field of requiredFields) {
+      if (!formData[field]) {
+        setAlertType("error");
+        setAlertMessage(`Please fill in the ${field.replace("_", " ")}.`);
+        setSnackbarOpen(true);
+        return false;
+      }
+    }
+
+    if (formData.leave_state === "apply") {
+      if (!formData.start_date || !formData.end_date) {
+        setAlertType("error");
+        setAlertMessage("Please select start and end dates.");
+        setSnackbarOpen(true);
+        return false;
+      }
+
+      const start = new Date(formData.start_date);
+      const end = new Date(formData.end_date);
+      if (start > end) {
+        setAlertType("error");
+        setAlertMessage("Start date cannot be after end date.");
+        setSnackbarOpen(true);
+        return false;
+      }
+    } else if (formData.leave_state === "pre-plan") {
+      if (!formData.leave_dates || formData.leave_dates.length === 0) {
+        setAlertType("error");
+        setAlertMessage("Please select leave dates.");
+        setSnackbarOpen(true);
+        return false;
+      }
+    }
+
+    return true;
+  };
+
+
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoaderIcon(true);
+
+    if (!validateForm()) {
+      setLoaderIcon(false);
+      return;
+    }
+
+    const token = localStorage.getItem("token");
+    if (!token) {
       setAlertType("error");
-      setAlertMessage(`Please fill in the ${field.replace("_", " ")}.`);
+      setAlertMessage("No token found. Please log in.");
       setSnackbarOpen(true);
-      return false;
+      setLoaderIcon(false);
+      return;
     }
-  }
 
-  if (formData.leave_state === "apply") {
-    if (!formData.start_date || !formData.end_date) {
+    try {
+      // Generate monthly_leave_ranges only if leave_state is 'pre-plan'
+      const monthly_leave_ranges =
+        formData.leave_state === "pre-plan" && formData.leave_dates.length > 0
+          ? formData.leave_dates.reduce((acc, dateStr) => {
+            const monthKey = dateStr.slice(0, 7); // "YYYY-MM"
+            if (!acc[monthKey]) acc[monthKey] = [];
+            acc[monthKey].push(dateStr);
+            return acc;
+          }, {})
+          : {};
+
+      const payload = {
+        employee_id: formData.employee_id,
+        fullname: formData.fullname,
+        department: formData.department,
+        leave_state: formData.leave_state,
+        leave_type: formData.leave_type,
+        start_date: formData.leave_state === "apply" ? formData.start_date : null,
+        end_date: formData.leave_state === "apply" ? formData.end_date : null,
+        leave_dates: formData.leave_state === "pre-plan" ? formData.leave_dates : [],
+        monthly_leave_ranges: formData.leave_state === "pre-plan" ? monthly_leave_ranges : {},
+        preplan_note: formData.leave_state === "pre-plan" ? formData.preplan_note : "",
+      };
+
+      console.log("Submitting Leave Application Payload:", payload);
+
+      const res = await fetch("/api/apply-leave", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setAlertType("error");
+        setAlertMessage(`Error: ${data.error || "Something went wrong"}`);
+        throw new Error(data.error);
+      }
+
+      setAlertType("success");
+      setAlertMessage(data.message || "Leave request submitted successfully!");
+      handleReset();
+    } catch (error) {
       setAlertType("error");
-      setAlertMessage("Please select start and end dates.");
+      setAlertMessage(`Error: ${error.message || "An unknown error occurred"}`);
+    } finally {
       setSnackbarOpen(true);
-      return false;
+      setLoaderIcon(false);
     }
-
-    const start = new Date(formData.start_date);
-    const end = new Date(formData.end_date);
-    if (start > end) {
-      setAlertType("error");
-      setAlertMessage("Start date cannot be after end date.");
-      setSnackbarOpen(true);
-      return false;
-    }
-  } else if (formData.leave_state === "pre-plan") {
-    if (!formData.leave_dates || formData.leave_dates.length === 0) {
-      setAlertType("error");
-      setAlertMessage("Please select leave dates.");
-      setSnackbarOpen(true);
-      return false;
-    }
-  }
-
-  return true;
-};
-
-
-
-const handleSubmit = async (e) => {
-  e.preventDefault();
-  setLoaderIcon(true);
-
-  if (!validateForm()) {
-    setLoaderIcon(false);
-    return;
-  }
-
-  const token = localStorage.getItem("token");
-  if (!token) {
-    setAlertType("error");
-    setAlertMessage("No token found. Please log in.");
-    setSnackbarOpen(true);
-    setLoaderIcon(false);
-    return;
-  }
-
-  try {
-    // Generate monthly_leave_ranges only if leave_state is 'pre-plan'
-   const monthly_leave_ranges =
-    formData.leave_state === "pre-plan" && formData.leave_dates.length > 0
-      ? formData.leave_dates.reduce((acc, dateStr) => {
-          const monthKey = dateStr.slice(0, 7); // "YYYY-MM"
-          if (!acc[monthKey]) acc[monthKey] = [];
-          acc[monthKey].push(dateStr);
-          return acc;
-        }, {})
-      : {};
-
-    const payload = {
-      employee_id: formData.employee_id,
-      fullname: formData.fullname,
-      department: formData.department,
-      leave_state: formData.leave_state,
-      leave_type: formData.leave_type,
-      start_date: formData.leave_state === "apply" ? formData.start_date : null,
-      end_date: formData.leave_state === "apply" ? formData.end_date : null,
-      leave_dates: formData.leave_state === "pre-plan" ? formData.leave_dates : [],
-      monthly_leave_ranges: formData.leave_state === "pre-plan" ? monthly_leave_ranges : {},
-      preplan_note: formData.leave_state === "pre-plan" ? formData.preplan_note : "",
-    };
-
-    console.log("Submitting Leave Application Payload:", payload);
-
-    const res = await fetch("/api/apply-leave", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(payload),
-    });
-
-    const data = await res.json();
-    if (!res.ok) {
-      setAlertType("error");
-      setAlertMessage(`Error: ${data.error || "Something went wrong"}`);
-      throw new Error(data.error);
-    }
-
-    setAlertType("success");
-    setAlertMessage(data.message || "Leave request submitted successfully!");
-    handleReset();
-  } catch (error) {
-    setAlertType("error");
-    setAlertMessage(`Error: ${error.message || "An unknown error occurred"}`);
-  } finally {
-    setSnackbarOpen(true);
-    setLoaderIcon(false);
-  }
-};
+  };
 
 
   // Reset form data
@@ -417,6 +417,8 @@ const handleSubmit = async (e) => {
 
   return (
     <div className="dashboard-container">
+      {/* Removed full-page spinner overlay */}
+
       {/* Sidebar */}
       <aside className="sidebar flex flex-col justify-between min-h-screen">
         <div>
@@ -533,6 +535,7 @@ const handleSubmit = async (e) => {
                   onChange={handleInputChange}
                   className="form-input"
                   required
+                  disabled={loaderIcon}
                 >
                   <option value="">Select Leave Type</option>
                   <option value="Annual Leave">Annual Leave</option>
@@ -557,6 +560,7 @@ const handleSubmit = async (e) => {
                   className="form-input"
                   required
                   min={new Date().toISOString().split("T")[0]}
+                  disabled={loaderIcon}
                 />
                 <input
                   type="date"
@@ -566,62 +570,67 @@ const handleSubmit = async (e) => {
                   className="form-input"
                   required
                   min={new Date().toISOString().split("T")[0]}
+                  disabled={loaderIcon}
                 />
               </>
             )}
 
-           {formData.leave_state === "pre-plan" && (
-            <>
-              <label className="block mb-1 text-sm font-medium">Leave Type</label>
-              <select
-                name="leave_type"
-                value={formData.leave_type}
-                onChange={handleInputChange}
-                className="form-input"
-                required
-              >
-                <option value="">Select Leave Type</option>
-                <option value="Annual Leave">Annual Leave</option>
-              </select>
+            {formData.leave_state === "pre-plan" && (
+              <>
+                <label className="block mb-1 text-sm font-medium">Leave Type</label>
+                <select
+                  name="leave_type"
+                  value={formData.leave_type}
+                  onChange={handleInputChange}
+                  className="form-input"
+                  required
+                  disabled={loaderIcon}
+                >
+                  <option value="">Select Leave Type</option>
+                  <option value="Annual Leave">Annual Leave</option>
+                </select>
 
-              <div className="calendar-container my-4 border p-4 rounded shadow">
-                <label className="block mb-2 text-sm font-semibold">Select Leave Dates:</label>
-                <DatePicker
-                  multiple
-                  value={formData.leave_dates.map(d => new Date(d))}
-                  onChange={(dates) => {
-                    // Convert Date objects to "yyyy-MM-dd" strings
-                    const formattedDates = dates.map(date => 
-                      date.format ? date.format("YYYY-MM-DD") : format(date, "yyyy-MM-dd")
-                    );
-                    const sortedDates = [...formattedDates].sort();
-                    setFormData(prev => ({
-                      ...prev,
-                      leave_dates: sortedDates,
-                    }));
-                  }}
-                  format="YYYY-MM-DD"
-                  sort
-                />
-
-                <div className="mb-4">
-                  <label htmlFor="preplan_note" className="block text-sm font-medium text-gray-700">
-                    Pre-Plan Note (Optional)
-                  </label>
-                  <textarea
-                    id="preplan_note"
-                    name="preplan_note"
-                    rows="4"
-                    value={formData.preplan_note}
-                    onChange={handleInputChange}
-                    className="form-textarea"
-                    placeholder="Briefly explain your reason for planning this leave"
+                <div className="calendar-container my-4 border p-4 rounded shadow">
+                  <label className="block mb-2 text-sm font-semibold">Select Leave Dates:</label>
+                  <DatePicker
+                    multiple
+                    value={formData.leave_dates.map(d => new Date(d))}
+                    onChange={(dates) => {
+                      if (loaderIcon) return; // Prevent date selection during submission
+                      // Convert Date objects to "yyyy-MM-dd" strings
+                      const formattedDates = dates.map(date =>
+                        date.format ? date.format("YYYY-MM-DD") : format(date, "yyyy-MM-dd")
+                      );
+                      const sortedDates = [...formattedDates].sort();
+                      setFormData(prev => ({
+                        ...prev,
+                        leave_dates: sortedDates,
+                      }));
+                    }}
+                    format="YYYY-MM-DD"
+                    sort
+                    disabled={loaderIcon}
                   />
-                </div>
 
-              </div>
-            </>
-          )}
+                  <div className="mb-4">
+                    <label htmlFor="preplan_note" className="block text-sm font-medium text-gray-700">
+                      Pre-Plan Note (Optional)
+                    </label>
+                    <textarea
+                      id="preplan_note"
+                      name="preplan_note"
+                      rows="4"
+                      value={formData.preplan_note}
+                      onChange={handleInputChange}
+                      className="form-textarea"
+                      placeholder="Briefly explain your reason for planning this leave"
+                      disabled={loaderIcon}
+                    />
+                  </div>
+
+                </div>
+              </>
+            )}
 
 
             <div className="flex justify-center gap-6 mt-6">
@@ -631,7 +640,10 @@ const handleSubmit = async (e) => {
                 disabled={loaderIcon}
               >
                 {loaderIcon ? (
-                  <CircularProgress size={20} color="inherit" />
+                  <>
+                    <CircularProgress size={20} color="inherit" className="mr-2" />
+                    Submitting...
+                  </>
                 ) : (
                   "Submit"
                 )}
@@ -640,6 +652,7 @@ const handleSubmit = async (e) => {
                 type="button"
                 onClick={handleReset}
                 className="reset-button w-1/3 bg-gray-500 text-white p-2 rounded text-sm"
+                disabled={loaderIcon}
               >
                 Reset
               </button>
@@ -712,9 +725,9 @@ const handleSubmit = async (e) => {
                     <span className="text-sm font-semibold text-blue-700 tracking-wide">
                       Leave Period:-
                     </span>
-                   <span className="mt-1 text-gray-800 font-semibold text-lg">
-                    {formData.start_date} to {formData.end_date}
-                  </span>
+                    <span className="mt-1 text-gray-800 font-semibold text-lg">
+                      {formData.start_date} to {formData.end_date}
+                    </span>
                   </div>
                 </>
               ) : (
@@ -753,7 +766,7 @@ const handleSubmit = async (e) => {
                 Close
               </Button>
             </DialogActions>
-          </Dialog> 
+          </Dialog>
         </section>
       </main>
 

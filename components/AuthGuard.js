@@ -10,7 +10,7 @@ const AuthGuard = ({ children }) => {
     const currentPath = router.pathname;
 
     // ✅ Clearly defined public routes
-    const publicPaths = ['/login', '/supervisor-login', '/supervisor-login/supervisor-action'];
+    const publicPaths = ['/login', '/change-password', '/supervisor-login', '/supervisor-login/supervisor-action'];
     const isPublic = publicPaths.includes(currentPath) || currentPath.startsWith('/supervisor-login/');
 
     if (isPublic) {

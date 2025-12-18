@@ -2,102 +2,93 @@ import db from '../../lib/db';
 import bcrypt from 'bcryptjs';
 import nodemailer from 'nodemailer';
 
+// Helper: generate a temporary password
+function generateTempPassword(length = 10) {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*()';
+  let pwd = '';
+  for (let i = 0; i < length; i++) {
+    pwd += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return pwd;
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
 
-  const {
-    fullname,
-    username,
-    password,
-    status,
-    eimail,
-    department,
-    join_date: rawJoinDate,
-  } = req.body;
-
-  const join_date = rawJoinDate ? new Date(rawJoinDate) : new Date();
-
-  if (!username || !password || !fullname || !eimail) {
-    return res.status(400).json({
-      error: 'Username, password, fullname, and eimail are required',
-    });
-  }
-
-  const validStatuses = ['admin', 'user'];
-  const userStatus = validStatuses.includes(status) ? status : 'user';
-
-  const validDepartments = [
-    'none',
-    'management',
-    'claims',
-    'underwriting',
-    'ict',
-    'finance & administration',
-    'operations',
-    'hr',
-    'marketing',
-    'business development',
-    'legal',
-    'sales',
-    'customer service',
-    'procurement',
-    'product management',
-    'project management',
-    'data analysis',
-  ];
-  const userDepartment = validDepartments.includes(department)
-    ? department
-    : 'none';
-
   try {
-    const [existingUser] = await db.execute(
-      'SELECT * FROM users WHERE username = $1',
-      [username]
-    );
-    if (existingUser.length > 0) {
-      return res.status(400).json({ error: 'Username already taken' });
+    const {
+      fullname,
+      username,
+      eimail,
+      status,
+      department,
+      join_date: rawJoinDate,
+    } = req.body;
+
+    if (!fullname || !username || !eimail) {
+      return res.status(400).json({ error: 'fullname, username, and eimail are required' });
     }
 
-    const [existingEmail] = await db.execute(
-      'SELECT * FROM users WHERE eimail = $1',
-      [eimail]
-    );
-    if (existingEmail.length > 0) {
-      return res.status(400).json({ error: 'Email already registered' });
-    }
+    const joinDate = rawJoinDate ? new Date(rawJoinDate) : new Date();
+    const formattedJoinDate = joinDate.toISOString().split('T')[0];
+    const currentYear = joinDate.getFullYear();
 
-    const hashedPassword = await bcrypt.hash(password, 10);
-    const formattedDate = join_date.toISOString().split('T')[0];
+    // Check username/email uniqueness
+    const existingUser = await db.query('SELECT * FROM users WHERE username=$1', [username]);
+    if (existingUser.length > 0) return res.status(400).json({ error: 'Username already taken' });
 
+    const existingEmail = await db.query('SELECT * FROM users WHERE eimail=$1', [eimail]);
+    if (existingEmail.length > 0) return res.status(400).json({ error: 'Email already registered' });
+
+    // Generate temporary password
+    const tempPassword = generateTempPassword();
+    const hashedPassword = await bcrypt.hash(tempPassword, 10);
+
+    // Set defaults
+    const validStatuses = ['admin', 'user'];
+    const userStatus = validStatuses.includes(status) ? status : 'user';
+
+    const validDepartments = [
+      'none', 'management', 'claims', 'underwriting', 'ict', 'finance & administration', 'operations', 'hr',
+      'marketing', 'business development', 'legal', 'sales', 'customer service', 'procurement',
+      'product management', 'project management', 'data analysis'
+    ];
+    const userDepartment = validDepartments.includes(department) ? department : 'none';
+
+    // Create the user with must_change_password = true
     await db.execute(
-      `INSERT INTO users (fullname, username, password, status, eimail, join_date, department)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [fullname, username, hashedPassword, userStatus, eimail, formattedDate, userDepartment]
+      `INSERT INTO users (fullname, username, password, status, eimail, join_date, department, must_change_password)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [fullname, username, hashedPassword, userStatus, eimail, formattedJoinDate, userDepartment, true]
     );
 
-    // SMTP setup with hardcoded credentials
+    // Pre-calculate leave (1.75 days per month since joining)
+    const today = new Date();
+    const yearDiff = today.getFullYear() - joinDate.getFullYear();
+    const monthDiff = today.getMonth() - joinDate.getMonth();
+    const totalMonths = yearDiff * 12 + monthDiff + 1;
+    const totalLeave = parseFloat((totalMonths * 1.75).toFixed(2));
+
+    // Insert leave count safely, ignore duplicate key if exists
+    await db.execute(
+      `INSERT INTO year_leave_count (date, username, leave_count, last_updated, year)
+       VALUES ($1,$2,$3,$4,$5)
+       ON CONFLICT (username, year) DO NOTHING`,
+      [formattedJoinDate, username, totalLeave, today.toISOString().split('T')[0], currentYear]
+    );
+
+    // Send welcome email with temporary password
     const transporter = nodemailer.createTransport({
       host: 'mail5016.site4now.net',
-      port: 587, // use 587 for TLS or 465 for SSL
-      secure: false, // true for 465, false for 587
+      port: 587,
+      secure: false,
       auth: {
         user: 'hr@birdviewinsurance.com',
         pass: 'B!rdv!ew@2024',
       },
-      tls: {
-        rejectUnauthorized: false,
-      },
-    });
-
-    // Optional: Check SMTP connection
-    transporter.verify((err, success) => {
-      if (err) {
-        console.error('SMTP verification failed:', err);
-      } else {
-        console.log('SMTP server is ready:', success);
-      }
+      tls: { rejectUnauthorized: false },
     });
 
     const mailOptions = {
@@ -105,28 +96,36 @@ export default async function handler(req, res) {
       to: eimail,
       subject: 'Welcome to the Birdsure Leave Management Portal',
       html: `
-        <p>Dear ${fullname},</p>
-        <p>Welcome to the team!</p>
-        <p>Your account has been created. Here are your login details:</p>
-        <ul>
-          <li><strong>Username:</strong> ${username}</li>
-          <li><strong>Password:</strong> ${password}</li>
-        </ul>
-        <p>Please log in and change your password immediately.</p>
-        <p><a href="http://server:3002/login">Leave Management Portal Login </a></p>
-        <p>Best regards,<br/>HR Team</p>
+        <div style="font-family:Arial, sans-serif; line-height:1.6; color:#333;">
+          <h2 style="color:#4CAF50;">Welcome to Birdsure!</h2>
+          <p>Dear <strong>${fullname}</strong>,</p>
+          <p>Your account has been created in the Leave Management Portal.</p>
+          <p><strong>Temporary login credentials:</strong></p>
+          <ul>
+            <li>Username: <strong>${username}</strong></li>
+            <li>Password: <strong style="color:#d32f2f;">${tempPassword}</strong></li>
+          </ul>
+          <p style="color:#d32f2f;">Please log in and change your password immediately.</p>
+          <p><a href="http://server:3002/login" style="display:inline-block;padding:10px 20px;background:#4CAF50;color:#fff;text-decoration:none;border-radius:5px;">Login to Portal</a></p>
+          <p>Best regards,<br/>HR Team</p>
+        </div>
       `,
     };
 
-    await transporter.sendMail(mailOptions);
+    transporter.sendMail(mailOptions, (err, info) => {
+      if (err) console.error('Failed to send welcome email:', err);
+      else console.log('Welcome email sent:', info.response);
+    });
 
     return res.status(201).json({
       success: true,
-      message: 'User registered successfully and email sent.',
-      status: userStatus,
+      message: 'User registered successfully. Temporary password sent via email.',
+      username,
+      mustChangePassword: true,
     });
+
   } catch (error) {
-    console.error('Error:', error);
-    return res.status(500).json({ error: 'Internal server error' });
+    console.error('Registration error:', error);
+    return res.status(500).json({ error: 'Internal server error', message: error.message });
   }
 }

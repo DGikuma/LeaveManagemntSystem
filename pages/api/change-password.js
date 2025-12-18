@@ -8,8 +8,11 @@ export default async function handler(req, res) {
   }
 
   const { oldPassword, newPassword } = req.body;
-  const token = req.headers.authorization?.split(' ')[1];
+  if (!oldPassword || !newPassword) {
+    return res.status(400).json({ message: 'Old and new passwords are required' });
+  }
 
+  const token = req.headers.authorization?.split(' ')[1];
   if (!token) {
     return res.status(401).json({ message: 'No token provided' });
   }
@@ -28,28 +31,43 @@ export default async function handler(req, res) {
     }
   }
 
-  const username = decoded.employee_id; // ✅ Use employee_id from token payload
-
+  const username = decoded.employee_id;
   if (!username) {
     return res.status(401).json({ message: 'Invalid token payload: missing employee_id' });
   }
 
   try {
-    const [rows] = await db.execute('SELECT password FROM users WHERE username = $1', [username]);
+    // ✅ Fetch user safely
+    const rows = await db.query('SELECT password, must_change_password FROM users WHERE username = $1', [username]);
+    const user = rows[0];
 
-    if (rows.length === 0) {
+    if (!user) {
       return res.status(404).json({ message: 'User not found.' });
     }
 
-    const hashedPassword = rows[0].password;
-    const match = await bcrypt.compare(oldPassword, hashedPassword);
+    // ✅ If the user is required to change password, skip old password check
+    if (user.must_change_password) {
+      // Only allow first-time change
+      const newHashedPassword = await bcrypt.hash(newPassword, 10);
+      await db.query(
+        'UPDATE users SET password = $1, must_change_password = false WHERE username = $2',
+        [newHashedPassword, username]
+      );
 
+      return res.status(200).json({ message: 'Password changed successfully. You can now log in.' });
+    }
+
+    // ✅ Normal password change flow
+    const match = await bcrypt.compare(oldPassword, user.password);
     if (!match) {
       return res.status(401).json({ message: 'Current password is incorrect' });
     }
 
     const newHashedPassword = await bcrypt.hash(newPassword, 10);
-    await db.execute('UPDATE users SET password = $1, must_change_password = false WHERE username = $2', [newHashedPassword, username]);
+    await db.query(
+      'UPDATE users SET password = $1, must_change_password = false WHERE username = $2',
+      [newHashedPassword, username]
+    );
 
     return res.status(200).json({ message: 'Password changed successfully' });
 
