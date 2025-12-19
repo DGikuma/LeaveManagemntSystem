@@ -84,6 +84,47 @@ CREATE TABLE otps (
     is_universal BOOLEAN DEFAULT false
 );
 
+1 ️⃣
+Add missing columns
+ALTER TABLE otps
+ADD COLUMN request_id UUID,
+ADD COLUMN token UUID,
+ADD COLUMN expires_at TIMESTAMP;
+
+2 ️⃣ Backfill expiry for existing rows (important)
+UPDATE otps
+SET
+    expires_at = created_at + INTERVAL '15 minutes'
+WHERE
+    expires_at IS NULL;
+
+3 ️⃣ Enforce NOT NULL for new records (optional but recommended)
+ALTER TABLE otps
+ALTER COLUMN request_id
+SET
+    NOT NULL,
+ALTER COLUMN token
+SET
+    NOT NULL,
+ALTER COLUMN expires_at
+SET
+    NOT NULL;
+
+
+If this fails, it means you still have legacy rows without values — fix or delete them first.
+
+4️⃣ Add indexes for performance & security
+CREATE INDEX idx_otps_request_token
+ON otps (request_id, token);
+
+CREATE INDEX idx_otps_expiry ON otps (expires_at);
+
+🔒 Optional (But Strongly Recommended) Hardening
+Ensure OTPs cannot be reused accidentally
+ALTER TABLE otps
+ADD CONSTRAINT unique_active_request
+UNIQUE (request_id, token);
+
 -- Create self_assessments table
 CREATE TABLE self_assessments (
     id SERIAL PRIMARY KEY,

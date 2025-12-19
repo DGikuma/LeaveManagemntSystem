@@ -71,7 +71,6 @@ export default async function handler(req, res) {
     const totalMonths = yearDiff * 12 + monthDiff + 1;
     const totalLeave = parseFloat((totalMonths * 1.75).toFixed(2));
 
-    // Insert leave count safely, ignore duplicate key if exists
     await db.execute(
       `INSERT INTO year_leave_count (date, username, leave_count, last_updated, year)
        VALUES ($1,$2,$3,$4,$5)
@@ -79,7 +78,7 @@ export default async function handler(req, res) {
       [formattedJoinDate, username, totalLeave, today.toISOString().split('T')[0], currentYear]
     );
 
-    // Send welcome email with temporary password
+    // Send welcome email
     const transporter = nodemailer.createTransport({
       host: 'mail5016.site4now.net',
       port: 587,
@@ -91,25 +90,47 @@ export default async function handler(req, res) {
       tls: { rejectUnauthorized: false },
     });
 
+    const html = `
+      <div style="font-family:Segoe UI, Arial, sans-serif; background:#f8fafc; padding:30px;">
+        <div style="max-width:680px; margin:auto; background:#ffffff; border-radius:14px; box-shadow:0 20px 45px rgba(0,0,0,0.08); overflow:hidden;">
+          
+          <div style="background:#2563EB; padding:24px; color:white; text-align:center;">
+            <h1 style="margin:0; font-weight:700; font-size:26px;">Welcome to Birdsure Leave Management!</h1>
+          </div>
+
+          <div style="padding:28px; color:#1f2937; line-height:1.6;">
+            <p>Dear <strong>${fullname}</strong>,</p>
+
+            <p>We are excited to have you on board. Your account has been successfully created in the Leave Management Portal.</p>
+
+            <div style="margin:20px 0; padding:16px; border-left:5px solid #2563EB; background:#eff6ff; border-radius:6px;">
+              <p style="margin:0;"><strong>Temporary Login Credentials:</strong></p>
+              <ul style="margin:8px 0 0 0; padding-left:20px;">
+                <li>Username: <strong>${username}</strong></li>
+                <li>Password: <strong style="color:#DC2626;">${tempPassword}</strong></li>
+              </ul>
+            </div>
+
+            <p style="color:#DC2626; font-weight:600;">Please log in immediately and change your password to secure your account.</p>
+
+            <div style="text-align:center; margin-top:28px;">
+              <a href="http://server:3002/login" 
+                 style="display:inline-block; padding:12px 28px; background:#2563EB; color:#fff; text-decoration:none; font-weight:600; border-radius:6px; font-size:16px;">
+                Login to Portal
+              </a>
+            </div>
+
+            <p style="margin-top:28px;">Best regards,<br/><strong>HR Team</strong></p>
+          </div>
+        </div>
+      </div>
+    `;
+
     const mailOptions = {
       from: '"HR Team" <hr@birdviewinsurance.com>',
       to: eimail,
-      subject: 'Welcome to the Birdsure Leave Management Portal',
-      html: `
-        <div style="font-family:Arial, sans-serif; line-height:1.6; color:#333;">
-          <h2 style="color:#4CAF50;">Welcome to Birdsure!</h2>
-          <p>Dear <strong>${fullname}</strong>,</p>
-          <p>Your account has been created in the Leave Management Portal.</p>
-          <p><strong>Temporary login credentials:</strong></p>
-          <ul>
-            <li>Username: <strong>${username}</strong></li>
-            <li>Password: <strong style="color:#d32f2f;">${tempPassword}</strong></li>
-          </ul>
-          <p style="color:#d32f2f;">Please log in and change your password immediately.</p>
-          <p><a href="http://server:3002/login" style="display:inline-block;padding:10px 20px;background:#4CAF50;color:#fff;text-decoration:none;border-radius:5px;">Login to Portal</a></p>
-          <p>Best regards,<br/>HR Team</p>
-        </div>
-      `,
+      subject: 'Welcome to Birdsure Leave Management Portal',
+      html,
     };
 
     transporter.sendMail(mailOptions, (err, info) => {

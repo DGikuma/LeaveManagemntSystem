@@ -10,34 +10,29 @@ export default async function handler(req, res) {
 
     try {
         const token = req.headers.authorization?.split(' ')[1];
-        
-        if (!token) {
-            return res.status(401).json({ message: 'No token provided' });
-        }
+        if (!token) return res.status(401).json({ message: 'No token provided' });
 
         const decoded = jwt.verify(token, JWT_SECRET);
+
         console.log('Decoded JWT:', decoded);
 
         const employeeId = decoded.employee_id;
-
         if (!employeeId) {
-            console.error('employeeId is undefined!');
             return res.status(400).json({ message: 'Employee ID is required' });
         }
 
         const [results] = await db.execute(`
             SELECT 
-                DATE_FORMAT(start_date, '%Y-%m') AS month,
+                TO_CHAR(start_date, 'YYYY-MM') AS month,
                 status,
                 COUNT(*) AS total
             FROM leave_requests
-            WHERE employee_id = ?
+            WHERE employee_id = $1
             GROUP BY month, status
             ORDER BY month
         `, [employeeId]);
 
-        // ✅ Debug the query result
-        if (results.length === 0) {
+        if (!results.length) {
             console.log(`No leave records found for employeeId: ${employeeId}`);
         } else {
             console.log(`Leave records found for employeeId: ${employeeId}`, results);
@@ -45,7 +40,7 @@ export default async function handler(req, res) {
 
         res.status(200).json(results);
     } catch (err) {
-        console.error('Error fetching grouped leave trends:', err);  // ✅ More detailed error logging
+        console.error('Error fetching grouped leave trends:', err);
         res.status(500).json({ message: 'Internal Server Error', error: err.message });
     }
 }
